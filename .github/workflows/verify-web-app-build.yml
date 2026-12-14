@@ -1,0 +1,41 @@
+name: Verify MineHost Web App Build
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'src/**'
+      - 'server/**'
+      - 'public/**'
+      - 'server.ts'
+      - 'package.json'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - 'index.html'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Typecheck, Unit Tests & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: TypeScript Typecheck
+        run: npm run lint
+
+      - name: Run Unit Tests
+        run: npm test
+
+      - name: Production Vite Build
+        run: npm run build

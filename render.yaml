@@ -1,0 +1,19 @@
+# Render Blueprint — Full-Stack Deployment (Express Backend + Vite React Frontend)
+# Deploy directly from GitHub: https://dashboard.render.com/blueprints
+services:
+  - type: web
+    name: minehost-github
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/meta
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: APP_URL
+        sync: false

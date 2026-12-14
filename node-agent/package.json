@@ -1,0 +1,13 @@
+{
+  "name": "minecloud-node-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Minecraft Server Node Agent for MineCloud (Paper, GeyserMC, Floodgate, ViaVersion)",
+  "scripts": {
+    "start": "node agent.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "MineCloud",
+  "description": "Mobile-first Minecraft Java & Bedrock crossplay server hosting control plane with Paper, GeyserMC, Floodgate, plugin marketplace, file manager, backups, real monitoring, and dedicated node agent.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

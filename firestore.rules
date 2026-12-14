@@ -1,0 +1,388 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerUid(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email in ['gargrinki2185@gmail.com', 'rohangarggg@gmail.com'];
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function emailToMemberKey(email) {
+      return email.lower()
+        .replace('@', '__at__')
+        .replace('\\.', '__dot__')
+        .replace('\\+', '__plus__')
+        .replace('-', '__dash__');
+    }
+
+    function isActiveInvitedMember() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/serverMembers/$(emailToMemberKey(request.auth.token.email)))
+        && get(/databases/$(database)/documents/serverMembers/$(emailToMemberKey(request.auth.token.email))).data.status == 'active';
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'preferredMode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'preferredMode', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role is string && data.role in ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER']
+        && data.preferredMode is string && data.preferredMode in ['connected', 'demo']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role is string && data.role in ['SUPER_ADMIN', 'ADMIN']
+        && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProviderConnectionMeta(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'providerType', 'label', 'region', 'enabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'providerType', 'label', 'region', 'enabled', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id.size() <= 64
+        && isValidId(data.ownerId)
+        && data.providerType is string && data.providerType in ['pterodactyl', 'exaroton', 'minecloud_agent']
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 64
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 64
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidControlPlaneSettings(data) {
+      return data.keys().hasAll(['ownerId', 'operatingMode', 'warnBeforePaidActions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'operatingMode', 'activeProviderId', 'warnBeforePaidActions', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.operatingMode is string && data.operatingMode in ['connected', 'demo']
+        && (!('activeProviderId' in data) || (data.activeProviderId is string && data.activeProviderId.size() <= 64))
+        && data.warnBeforePaidActions is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendMember(data) {
+      return data.keys().hasAll(['id', 'email', 'displayName', 'role', 'status', 'note', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'email', 'displayName', 'role', 'status', 'note', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id.size() >= 3
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
+        && data.role is string && data.role in ['ADMIN', 'OPERATOR', 'PLAYER']
+        && data.status is string && data.status in ['active', 'revoked']
+        && data.note is string && data.note.size() <= 160
+        && isValidId(data.addedByUid)
+        && data.addedByEmail is string && data.addedByEmail.size() >= 3 && data.addedByEmail.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedServerState(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'serverName', 'mcVersion', 'status', 'provider',
+          'javaAddress', 'bedrockHost', 'bedrockPort', 'bedrockAddress',
+          'maxPlayers', 'ramMb', 'onlineMode', 'geyserEnabled', 'tailscaleNote',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'serverName', 'mcVersion', 'status', 'provider',
+          'javaAddress', 'bedrockHost', 'bedrockPort', 'bedrockAddress',
+          'maxPlayers', 'ramMb', 'onlineMode', 'geyserEnabled', 'tailscaleNote',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id.size() <= 64
+        && isValidId(data.ownerUid)
+        && data.serverName is string && data.serverName.size() >= 1 && data.serverName.size() <= 80
+        && data.mcVersion is string && data.mcVersion.size() >= 1 && data.mcVersion.size() <= 32
+        && data.status is string && data.status in ['offline', 'starting', 'online']
+        && data.provider is string && data.provider.size() <= 40
+        && data.javaAddress is string && data.javaAddress.size() <= 160
+        && data.bedrockHost is string && data.bedrockHost.size() <= 160
+        && data.bedrockPort is int && data.bedrockPort >= 1 && data.bedrockPort <= 65535
+        && data.bedrockAddress is string && data.bedrockAddress.size() <= 180
+        && data.maxPlayers is int && data.maxPlayers >= 1 && data.maxPlayers <= 100
+        && data.ramMb is int && data.ramMb >= 1024 && data.ramMb <= 16384
+        && data.onlineMode is bool
+        && data.geyserEnabled is bool
+        && data.tailscaleNote is string && data.tailscaleNote.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServerActionRequest(data) {
+      return data.keys().hasAll(['id', 'requesterUid', 'requesterName', 'action', 'status', 'message', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'requesterUid', 'requesterName', 'action', 'status', 'message', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id.size() <= 64
+        && isValidId(data.requesterUid)
+        && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 64
+        && data.action is string && data.action in ['start', 'restart']
+        && data.status is string && data.status in ['pending', 'completed', 'dismissed']
+        && data.message is string && data.message.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} (PII Isolated) ---
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwnerUid(userId)
+            && incoming().email == request.auth.token.email
+            && (incoming().role == 'VIEWER' || (isBootstrappedOwner() && incoming().role == 'SUPER_ADMIN'))
+          )
+          || isAdmin()
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role', 'preferredMode', 'updatedAt'])
+          )
+          || (
+            isOwnerUid(userId)
+            && incoming().role == existing().role
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredMode', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isBootstrappedOwner();
+    }
+
+    // --- Collection: /admins/{userId} (Bootstrapped Owner Controlled) ---
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.uid is string && isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidAdminGrant(incoming())
+        && incoming().uid == userId
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isBootstrappedOwner();
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidAdminGrant(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'email'])
+        && isBootstrappedOwner();
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isBootstrappedOwner();
+    }
+
+    // --- Collection: /providerConnections/{connectionId} (Non-Secret Metadata Only) ---
+    match /providerConnections/{connectionId} {
+      allow get: if isVerifiedUser() && isValidId(connectionId) && isAdmin();
+      allow list: if isVerifiedUser() && resource.data.ownerId is string && isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(connectionId)
+        && isValidProviderConnectionMeta(incoming())
+        && incoming().id == connectionId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(connectionId)
+        && isValidProviderConnectionMeta(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'region', 'enabled', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(connectionId) && isAdmin();
+    }
+
+    // --- Collection: /settings/{settingId} (Owner Control Plane Settings) ---
+    match /settings/{settingId} {
+      allow get: if isVerifiedUser() && isValidId(settingId) && isAdmin();
+      allow list: if isVerifiedUser() && resource.data.ownerId is string && isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(settingId)
+        && isValidControlPlaneSettings(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(settingId)
+        && isValidControlPlaneSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['operatingMode', 'activeProviderId', 'warnBeforePaidActions', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(settingId) && isBootstrappedOwner();
+    }
+
+    // --- Collection: /serverMembers/{memberId} (Main Admin Managed Friends Access) ---
+    match /serverMembers/{memberId} {
+      allow get: if isVerifiedUser()
+        && isValidId(memberId)
+        && (
+          isAdmin()
+          || (request.auth.token.email is string && memberId == emailToMemberKey(request.auth.token.email))
+        );
+      allow list: if isVerifiedUser() && resource.data.email is string && isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(memberId)
+        && isValidFriendMember(incoming())
+        && incoming().id == memberId
+        && incoming().id == emailToMemberKey(incoming().email)
+        && incoming().addedByUid == request.auth.uid
+        && incoming().addedByEmail == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(memberId)
+        && isValidFriendMember(incoming())
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().addedByUid == existing().addedByUid
+        && incoming().addedByEmail == existing().addedByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'note', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(memberId) && isAdmin();
+    }
+
+    // --- Collection: /sharedServers/{serverId} (Non-Secret Live Server Info for Friends) ---
+    match /sharedServers/{serverId} {
+      allow get: if isVerifiedUser()
+        && isValidId(serverId)
+        && (isAdmin() || isActiveInvitedMember());
+      allow list: if isVerifiedUser() && resource.data.ownerUid is string && isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(serverId)
+        && isValidSharedServerState(incoming())
+        && incoming().id == serverId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(serverId)
+        && isValidSharedServerState(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'serverName', 'mcVersion', 'status', 'provider',
+          'javaAddress', 'bedrockHost', 'bedrockPort', 'bedrockAddress',
+          'maxPlayers', 'ramMb', 'onlineMode', 'geyserEnabled', 'tailscaleNote',
+          'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(serverId) && isBootstrappedOwner();
+    }
+
+    // --- Collection: /serverRequests/{requestId} (Friend Start/Restart Pings to Main Admin) ---
+    match /serverRequests/{requestId} {
+      allow get: if isVerifiedUser()
+        && isValidId(requestId)
+        && (isAdmin() || resource.data.requesterUid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (resource.data.requesterUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidServerActionRequest(incoming())
+        && incoming().id == requestId
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isActiveInvitedMember());
+
+      allow update: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidServerActionRequest(incoming())
+        && incoming().id == existing().id
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().requesterName == existing().requesterName
+        && incoming().action == existing().action
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(requestId) && isAdmin();
+    }
+  }
+}

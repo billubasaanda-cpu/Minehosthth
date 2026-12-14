@@ -1,0 +1,382 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated operator or owner profile stored strictly per user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["SUPER_ADMIN", "ADMIN", "OPERATOR", "VIEWER"]
+        },
+        "preferredMode": {
+          "type": "string",
+          "enum": ["connected", "demo"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "preferredMode", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Server-verified administrator grant keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["SUPER_ADMIN", "ADMIN"]
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "grantedBy", "createdAt"]
+    },
+    "ProviderConnectionMeta": {
+      "title": "ProviderConnectionMeta",
+      "description": "Non-secret hosting provider integration metadata. API keys stay strictly in backend environment secrets.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerType": {
+          "type": "string",
+          "enum": ["pterodactyl", "exaroton", "minecloud_agent"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "region": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "providerType", "label", "region", "enabled", "createdAt", "updatedAt"]
+    },
+    "ControlPlaneSettings": {
+      "title": "ControlPlaneSettings",
+      "description": "Owner control-plane preferences including active operating mode and plugin policy.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "operatingMode": {
+          "type": "string",
+          "enum": ["connected", "demo"]
+        },
+        "activeProviderId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "warnBeforePaidActions": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "operatingMode", "warnBeforePaidActions", "createdAt", "updatedAt"]
+    },
+    "FriendMember": {
+      "title": "FriendMember",
+      "description": "Friend access record granted and managed by the Main Admin, keyed deterministically by normalized email key.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": ["ADMIN", "OPERATOR", "PLAYER"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addedByEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "email", "displayName", "role", "status", "note", "addedByUid", "addedByEmail", "createdAt", "updatedAt"]
+    },
+    "SharedServerState": {
+      "title": "SharedServerState",
+      "description": "Non-secret live Minecraft server connection details synced by Main Admin for approved friends.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "serverName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "mcVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["offline", "starting", "online"]
+        },
+        "provider": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "javaAddress": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "bedrockHost": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "bedrockPort": {
+          "type": "integer"
+        },
+        "bedrockAddress": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "maxPlayers": {
+          "type": "integer"
+        },
+        "ramMb": {
+          "type": "integer"
+        },
+        "onlineMode": {
+          "type": "boolean"
+        },
+        "geyserEnabled": {
+          "type": "boolean"
+        },
+        "tailscaleNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "serverName",
+        "mcVersion",
+        "status",
+        "provider",
+        "javaAddress",
+        "bedrockHost",
+        "bedrockPort",
+        "bedrockAddress",
+        "maxPlayers",
+        "ramMb",
+        "onlineMode",
+        "geyserEnabled",
+        "tailscaleNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServerActionRequest": {
+      "title": "ServerActionRequest",
+      "description": "Start/restart ping submitted by an approved friend for the Main Admin to act upon.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "action": {
+          "type": "string",
+          "enum": ["start", "restart"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "completed", "dismissed"]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "requesterUid", "requesterName", "action", "status", "message", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and role preference, strictly readable and writable only by the owning user or verified owner admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted admin role grants managed exclusively by the verified Super Admin owner."
+    },
+    "/providerConnections/{connectionId}": {
+      "schema": { "$ref": "#/entities/ProviderConnectionMeta" },
+      "description": "Non-secret hosting provider connection records owned by the verified Super Admin."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ControlPlaneSettings" },
+      "description": "Owner control-plane settings such as Connected vs Demo operating mode."
+    },
+    "/serverMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/FriendMember" },
+      "description": "Invited friends managed by the Main Admin; friends can only read their own record."
+    },
+    "/sharedServers/{serverId}": {
+      "schema": { "$ref": "#/entities/SharedServerState" },
+      "description": "Live non-secret Minecraft server IP/port/status published by Main Admin and readable by active invited friends."
+    },
+    "/serverRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServerActionRequest" },
+      "description": "Server start/restart ping requests sent by active invited friends to the Main Admin."
+    }
+  }
+}
