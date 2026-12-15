@@ -69,6 +69,7 @@ test('PaperMC, Bukkit, Spigot configs and 12GB workflow YAML generate cleanly an
   const paperGlobal = generatePaperGlobalYml(cfg);
   assert.match(paperGlobal, /chunk-system:/);
   assert.match(paperGlobal, /worker-threads: -1/);
+  assert.match(paperGlobal, /timings:\n  enabled: false/);
 
   const bukkit = generateBukkitYml(cfg);
   assert.match(bukkit, /monsters: 50/);
@@ -77,6 +78,8 @@ test('PaperMC, Bukkit, Spigot configs and 12GB workflow YAML generate cleanly an
   const spigot = generateSpigotYml(cfg);
   assert.match(spigot, /entity-activation-range:/);
   assert.match(spigot, /entity-tracking-range:/);
+  assert.match(spigot, /arrow-despawn-rate: 300/);
+  assert.match(spigot, /item-despawn-rate: 6000/);
   assert.match(spigot, /hopper-transfer: 8/);
 
   const allFiles = generateAllServerFiles(cfg);
@@ -84,6 +87,9 @@ test('PaperMC, Bukkit, Spigot configs and 12GB workflow YAML generate cleanly an
   assert.ok(paths.includes('server/bukkit.yml'));
   assert.ok(paths.includes('server/config/paper-world-defaults.yml'));
   assert.ok(paths.includes('server/config/paper-global.yml'));
+  const serverProps = allFiles.find((f) => f.path === 'server/server.properties')?.content ?? '';
+  assert.match(serverProps, /use-native-transport=true/);
+  assert.match(serverProps, /rate-limit=0/);
 
   // Verify the workflow preserves 12GB RAM, contains both Aikar 12GB & Standard flags, and collects real telemetry
   const yaml = generateWorkflowYaml(cfg);
@@ -91,6 +97,7 @@ test('PaperMC, Bukkit, Spigot configs and 12GB workflow YAML generate cleanly an
   assert.match(yaml, /G1NewSizePercent=40/);
   assert.match(yaml, /G1NewSizePercent=30/);
   assert.match(yaml, /MAX_RUNNER_HEAP=\$\(\(TOTAL_MEM_MB - 2048\)\)/);
+  assert.match(yaml, /CLEAN_LOG_TAIL=/);
   assert.match(yaml, /echo "tps" >&3/);
   assert.match(yaml, /echo "mspt" >&3/);
   assert.match(yaml, /telemetry: \$telem/);

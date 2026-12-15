@@ -694,4 +694,33 @@ export class GitHubClient {
       note: `Extracted ${allLines.length} lines from GitHub Actions run #${runId}.`,
     };
   }
+
+  public async getReleaseByTag(
+    token: string,
+    ownerRaw: string,
+    repoRaw: string,
+    tagRaw: string,
+  ): Promise<{ htmlUrl: string; apkDownloadUrl: string | null; apkSizeBytes: number | null } | null> {
+    const owner = validateRepoSegment(ownerRaw, 'owner');
+    const repo = validateRepoSegment(repoRaw, 'repository');
+    const tag = validateRepoSegment(tagRaw, 'release tag');
+
+    try {
+      const rel = await this.requestJson<{
+        html_url?: string;
+        assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>;
+      }>(token, `/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(tag)}`);
+      const apkAsset = (rel.assets ?? []).find((a) => (a.name || '').toLowerCase().endsWith('.apk'));
+      return {
+        htmlUrl: rel.html_url || `https://github.com/${owner}/${repo}/releases/tag/${encodeURIComponent(tag)}`,
+        apkDownloadUrl: apkAsset?.browser_download_url || null,
+        apkSizeBytes: typeof apkAsset?.size === 'number' ? apkAsset.size : null,
+      };
+    } catch (err) {
+      if (err instanceof GitHubApiError && err.statusCode === 404) {
+        return null;
+      }
+      throw err;
+    }
+  }
 }

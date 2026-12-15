@@ -123,7 +123,31 @@ export function ServerConfigPage({
             className="min-h-[40px] px-3.5 rounded-lg border border-slate-800 hover:bg-slate-800/60 text-slate-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Apply Smooth 6GB Low-Lag Preset</span>
+            <span>6GB Runner Preset</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onChangeConfig({
+                ramMb: 12288,
+                viewDistance: 6,
+                simulationDistance: 5,
+                optimization: {
+                  ...(config.optimization ?? {}),
+                  gcProfile: 'auto',
+                  redstoneImpl: 'ALTERNATE_CURRENT',
+                  syncChunkWrites: false,
+                  hopperDisableMoveEvent: true,
+                  hopperIgnoreOccludingBlocks: true,
+                  preventMovingIntoUnloadedChunks: true,
+                  perPlayerMobSpawns: true,
+                  optimizeExplosions: true,
+                } as MineHostServerConfig['optimization'],
+              })
+            }
+            className="min-h-[40px] px-3.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>12GB Low-Lag Preset</span>
           </button>
           <button
             type="button"
@@ -145,7 +169,7 @@ export function ServerConfigPage({
             <div>
               <h2 className="text-base font-semibold text-white">Core PaperMC &amp; Runner Resources</h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Configure 2–12 GB JVM heap (default 6 GB; workflow auto-caps to runner memory minus 1.5 GB OS headroom) and up to 345m session duration.
+                Configure 2–12 GB JVM heap (workflow auto-caps to runner memory minus 2 GB OS headroom and selects Aikar 12GB 16M-region G1GC flags at 10–12 GB) and up to 345m session duration.
               </p>
             </div>
 

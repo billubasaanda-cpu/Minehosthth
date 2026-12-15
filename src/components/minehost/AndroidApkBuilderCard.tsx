@@ -7,8 +7,10 @@ import {
   Loader2,
   Package,
   RefreshCw,
+  Smartphone,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/minehostApi';
+import { isStandaloneApkMode } from '../../lib/directGitHubClient';
 import type { GitHubRepoSummary, GitHubWorkflowRunSummary } from '../../types/minehost';
 
 interface ApkStatusResponse {
@@ -19,6 +21,9 @@ interface ApkStatusResponse {
     sizeInBytes: number;
     createdAt: string;
   } | null;
+  releaseUrl?: string | null;
+  releaseDownloadUrl?: string | null;
+  releaseSizeBytes?: number | null;
 }
 
 interface AndroidApkBuilderCardProps {
@@ -36,15 +41,12 @@ export function AndroidApkBuilderCard({
   onConnectGitHub,
   onNotify,
 }: AndroidApkBuilderCardProps) {
-  const [appUrl, setAppUrl] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    return window.location.origin.replace('://ais-dev-', '://ais-pre-');
-  });
   const [appName, setAppName] = useState<string>(() => defaultAppName || 'MineHost');
   const [building, setBuilding] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [apkStatus, setApkStatus] = useState<ApkStatusResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const inStandaloneApk = isStandaloneApkMode();
 
   const fetchApkStatus = useCallback(async () => {
     if (!githubConnected || !selectedRepo) return;
@@ -88,7 +90,6 @@ export function AndroidApkBuilderCard({
           method: 'POST',
           body: {
             branch: selectedRepo.defaultBranch || 'main',
-            appUrl: appUrl.trim() || window.location.origin,
             appName: appName.trim() || 'MineHost',
           },
         },
@@ -104,26 +105,30 @@ export function AndroidApkBuilderCard({
     }
   };
 
-  const downloadHref =
-    selectedRepo && apkStatus?.artifact
+  const directArtifactHref =
+    !inStandaloneApk && selectedRepo && apkStatus?.artifact
       ? `/api/github/repos/${encodeURIComponent(selectedRepo.owner)}/${encodeURIComponent(selectedRepo.name)}/apk/download/${apkStatus.artifact.id}`
       : null;
 
-  const sizeMb = apkStatus?.artifact
-    ? (apkStatus.artifact.sizeInBytes / (1024 * 1024)).toFixed(1)
-    : null;
+  const downloadHref = directArtifactHref || apkStatus?.releaseDownloadUrl || null;
+
+  const sizeBytes = apkStatus?.artifact?.sizeInBytes || apkStatus?.releaseSizeBytes || null;
+  const sizeMb = sizeBytes ? (sizeBytes / (1024 * 1024)).toFixed(1) : null;
 
   return (
     <section className="rounded-2xl bg-[#111827] border border-emerald-500/25 p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-            <Package className="w-5 h-5 text-emerald-400" />
+            <Smartphone className="w-5 h-5 text-emerald-400" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-white">Real Android APK Builder (.apk)</h2>
+            <h2 className="text-base font-bold text-white">
+              Standalone Android APK v3.0 — Exact App Bundled + GitHub Upload
+            </h2>
             <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-              Compiles a real installable <code className="font-mono text-emerald-300">MineHost-App.apk</code> on your GitHub Actions runner (~60–90s) so you can install it &amp; share the APK file on WhatsApp with friends.
+              Bundles this exact MineHost dashboard directly inside{' '}
+              <code className="font-mono text-emerald-300">MineHost-App.apk</code> (zero web redirect, zero AI Studio URL error), connects directly to GitHub Actions so Start/Stop syncs live everywhere, and uploads the APK to your GitHub Releases.
             </p>
           </div>
         </div>
@@ -145,8 +150,8 @@ export function AndroidApkBuilderCard({
         <div className="p-4 rounded-xl bg-[#0B0F17] border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs text-slate-300 leading-relaxed">
             {githubConnected
-              ? 'Select a GitHub repository on Dashboard first to compile your Android APK.'
-              : 'Connect your GitHub account so GitHub Actions can compile and package your real MineHost-App.apk for free.'}
+              ? 'Select a GitHub repository on Dashboard first to build & upload your standalone Android APK.'
+              : 'Connect your GitHub account so GitHub Actions compiles this exact app into MineHost-App.apk and uploads it to GitHub Releases.'}
           </p>
           {!githubConnected && (
             <button
@@ -161,10 +166,10 @@ export function AndroidApkBuilderCard({
         </div>
       ) : (
         <div className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div>
               <label htmlFor="apk-app-name" className="block text-xs font-medium text-slate-300 mb-1">
-                APK App Name
+                Android App Name
               </label>
               <input
                 id="apk-app-name"
@@ -176,18 +181,8 @@ export function AndroidApkBuilderCard({
               />
             </div>
 
-            <div className="sm:col-span-2">
-              <label htmlFor="apk-app-url" className="block text-xs font-medium text-slate-300 mb-1">
-                App Live URL (use your Shared App URL so friends can open it)
-              </label>
-              <input
-                id="apk-app-url"
-                type="url"
-                value={appUrl}
-                onChange={(e) => setAppUrl(e.target.value)}
-                placeholder="https://ais-pre-..."
-                className="w-full min-h-[40px] px-3 rounded-xl bg-[#0B0F17] border border-slate-700 focus:border-emerald-500 focus:outline-none font-mono text-xs text-white"
-              />
+            <div className="sm:col-span-2 p-3 rounded-xl bg-[#0B0F17] border border-slate-800 text-xs text-slate-300 leading-relaxed">
+              <span className="font-semibold text-emerald-300">100% Standalone Mode:</span> UI is packaged inside the APK via Android <code className="font-mono text-slate-200">WebViewAssetLoader</code> and talks directly to <code className="font-mono text-slate-200">api.github.com</code> on repo <span className="font-mono text-white">{selectedRepo.fullName}</span>.
             </div>
           </div>
 
@@ -207,12 +202,12 @@ export function AndroidApkBuilderCard({
               {building || isRunActive ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>{building ? 'Starting Build...' : 'Building APK (~60–90s)...'}</span>
+                  <span>{building ? 'Uploading & Starting Build...' : 'Building & Uploading APK (~90–120s)...'}</span>
                 </>
               ) : (
                 <>
                   <Package className="w-4 h-4" />
-                  <span>Build MineHost-App.apk</span>
+                  <span>Build &amp; Upload MineHost-App.apk</span>
                 </>
               )}
             </button>
@@ -221,10 +216,25 @@ export function AndroidApkBuilderCard({
               <a
                 href={downloadHref}
                 download="MineHost-App.apk"
+                target={directArtifactHref ? undefined : '_blank'}
+                rel={directArtifactHref ? undefined : 'noopener noreferrer'}
                 className="min-h-[42px] px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
               >
                 <Download className="w-4 h-4 text-emerald-700" />
                 <span>Download MineHost-App.apk {sizeMb ? `(${sizeMb} MB)` : ''}</span>
+              </a>
+            )}
+
+            {apkStatus?.releaseUrl && (
+              <a
+                href={apkStatus.releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[40px] px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-200 text-xs font-medium inline-flex items-center gap-1.5"
+              >
+                <Github className="w-3.5 h-3.5" />
+                <span>GitHub Release APK</span>
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
 
@@ -244,7 +254,7 @@ export function AndroidApkBuilderCard({
           {apkStatus?.latestRun && (
             <div className="p-3 rounded-xl bg-[#0B0F17] border border-slate-800 flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
-                {apkStatus.artifact ? (
+                {downloadHref ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 ) : isRunActive ? (
                   <Loader2 className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
@@ -252,10 +262,10 @@ export function AndroidApkBuilderCard({
                   <Package className="w-4 h-4 text-slate-400 shrink-0" />
                 )}
                 <span className="text-slate-300">
-                  {apkStatus.artifact
-                    ? 'APK is ready! Download MineHost-App.apk, install on Android, and send the file to friends.'
+                  {downloadHref
+                    ? 'Standalone APK v3.0 is ready & uploaded to GitHub! Download MineHost-App.apk, install on Android, tap Connect GitHub once, and control your Minecraft server live.'
                     : isRunActive
-                    ? `GitHub Actions is compiling Android APK (${apkStatus.latestRun.status})...`
+                    ? `GitHub Actions is bundling the React UI & compiling MineHost-App.apk (${apkStatus.latestRun.status})...`
                     : `Last build status: ${apkStatus.latestRun.conclusion || apkStatus.latestRun.status}`}
                 </span>
               </div>

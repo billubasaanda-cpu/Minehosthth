@@ -11,7 +11,9 @@ import { WorkflowLogsPage } from './components/minehost/WorkflowLogsPage';
 import { SetupGuidePage } from './components/minehost/SetupGuidePage';
 import { OfflineIndicator } from './components/minehost/OfflineIndicator';
 import { ErrorBoundary } from './components/minehost/ErrorBoundary';
+import { ApkGitHubConnectModal } from './components/minehost/ApkGitHubConnectModal';
 import { apiFetch, isTrustedOAuthOrigin } from './lib/minehostApi';
+import { isStandaloneApkMode } from './lib/directGitHubClient';
 import {
   buildSharedServerSnapshot,
   hasSharedServerChanged,
@@ -75,9 +77,9 @@ const FALLBACK_CONFIG: MineHostServerConfig = {
   spawnNpcs: true,
   levelSeed: '',
   spawnProtection: 0,
-  viewDistance: 8,
-  simulationDistance: 6,
-  motd: 'MineHost GitHub — 6GB Cracked Java + Bedrock SMP',
+  viewDistance: 6,
+  simulationDistance: 5,
+  motd: 'MineHost GitHub — Smooth Java + Bedrock SMP',
   javaPort: 25565,
   bedrockPort: 19132,
   geyserEnabled: true,
@@ -99,6 +101,7 @@ const FALLBACK_CONFIG: MineHostServerConfig = {
     'griefprevention',
     'gsit',
     'chunky',
+    'spark',
     'worldedit',
   ],
   customPluginUrls: [],
@@ -218,6 +221,7 @@ export default function App() {
   const [oauthConfigured, setOauthConfigured] = useState(false);
   const [callbackUrl, setCallbackUrl] = useState('');
   const [connectingOAuth, setConnectingOAuth] = useState(false);
+  const [apkConnectModalOpen, setApkConnectModalOpen] = useState(false);
   const [user, setUser] = useState<GitHubUserProfile | null>(null);
   const [repos, setRepos] = useState<GitHubRepoSummary[]>([]);
   const [loadingRepos, setLoadingRepos] = useState(false);
@@ -574,6 +578,10 @@ export default function App() {
 
   const handleConnectGitHub = async () => {
     setNotice(null);
+    if (isStandaloneApkMode()) {
+      setApkConnectModalOpen(true);
+      return;
+    }
     setConnectingOAuth(true);
     try {
       const { url } = await apiFetch<{ url: string }>('/api/auth/url');
@@ -1246,6 +1254,19 @@ export default function App() {
         />
       )}
       <OfflineIndicator />
+      <ApkGitHubConnectModal
+        open={apkConnectModalOpen}
+        onClose={() => setApkConnectModalOpen(false)}
+        onConnected={(profile) => {
+          setConnected(true);
+          setUser(profile);
+          setNotice({
+            type: 'success',
+            message: `Connected to GitHub as @${profile.login}. Loading your repositories & Minecraft server status...`,
+          });
+          void refreshAuthStatus();
+        }}
+      />
     </SidebarLayout>
     </ErrorBoundary>
   );

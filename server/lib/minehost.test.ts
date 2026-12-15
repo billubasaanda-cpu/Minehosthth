@@ -317,9 +317,22 @@ test('generateAndroidApkFiles produces valid Gradle project and GitHub Actions A
   const workflow = files.find((f) => f.path.endsWith(APK_WORKFLOW_FILENAME))?.content ?? '';
   assert.match(workflow, /gradle :app:assembleDebug/);
   assert.match(workflow, new RegExp(APK_ARTIFACT_NAME));
-  assert.match(workflow, /TARGET_APP_URL: \$\{\{ inputs\.app_url \|\| 'https:\/\/ais-pre-example\.run\.app' \}\}/);
+  assert.match(workflow, /VITE_STANDALONE_APK: "true"/);
+  assert.match(workflow, /cp -r dist\/\. android-app\/app\/src\/main\/assets\//);
+  assert.match(workflow, /gh release upload "minehost-apk-latest"/);
+  assert.match(workflow, /contents: write/);
 
   const mainJava = files.find((f) => f.path.endsWith('MainActivity.java'))?.content ?? '';
+  assert.match(mainJava, /new WebView\(this\)/);
+  assert.match(mainJava, /WebViewAssetLoader/);
+  assert.match(mainJava, /appassets\.androidplatform\.net/);
+  assert.match(mainJava, /setDomStorageEnabled\(true\)/);
+  assert.match(mainJava, /setAcceptThirdPartyCookies/);
+  assert.match(mainJava, /shouldInterceptRequest/);
   assert.match(mainJava, /CustomTabsIntent/);
-  assert.match(mainJava, /BuildConfig\.MINEHOST_APP_URL/);
+
+  const appGradle = files.find((f) => f.path === 'android-app/app/build.gradle')?.content ?? '';
+  assert.match(appGradle, /versionCode 3/);
+  assert.match(appGradle, /versionName "3\.0\.0"/);
+  assert.match(appGradle, /androidx\.webkit:webkit:1\.11\.0/);
 });

@@ -1,3 +1,9 @@
+import {
+  DirectGitHubError,
+  directGitHubApiFetch,
+  isStandaloneApkMode,
+} from './directGitHubClient';
+
 export class HttpApiError extends Error {
   public readonly status: number;
   constructor(message: string, status: number) {
@@ -11,6 +17,17 @@ export async function apiFetch<T>(
   path: string,
   options?: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown },
 ): Promise<T> {
+  if (isStandaloneApkMode()) {
+    try {
+      return await directGitHubApiFetch<T>(path, options);
+    } catch (err) {
+      if (err instanceof DirectGitHubError) {
+        throw new HttpApiError(err.message, err.status);
+      }
+      throw new HttpApiError(err instanceof Error ? err.message : 'GitHub request failed.', 500);
+    }
+  }
+
   const res = await fetch(path, {
     method: options?.method ?? 'GET',
     credentials: 'include',

@@ -14,9 +14,9 @@ import {
 } from '../lib/minecraftGenerator';
 import {
   APK_ARTIFACT_NAME,
+  APK_RELEASE_TAG,
   APK_WORKFLOW_FILENAME,
   generateAndroidApkFiles,
-  validateApkAppUrl,
 } from '../lib/apkBuilderGenerator';
 import {
   analyzeServerPerformance,
@@ -545,7 +545,7 @@ export function registerMineHostRoutes(app: express.Express, github = new GitHub
     },
   );
 
-  // --- 4. Android APK Builder & Direct Download via GitHub Actions ---
+  // --- 4. Standalone Android APK Builder & GitHub Releases Upload ---
   app.post(
     '/api/github/repos/:owner/:repo/apk/build',
     requireOriginOnMutation,
@@ -554,21 +554,34 @@ export function registerMineHostRoutes(app: express.Express, github = new GitHub
       try {
         const owner = String(req.params['owner'] || '');
         const repo = String(req.params['repo'] || '');
-        const branch = typeof req.body?.branch === 'string' && req.body.branch.trim() ? req.body.branch.trim() : 'main';
-        const fallbackUrl =
-          (process.env['SHARED_APP_URL'] || process.env['APP_URL'] || String(req.headers.origin || '')).trim();
-        const rawAppUrl = typeof req.body?.appUrl === 'string' && req.body.appUrl.trim() ? req.body.appUrl : fallbackUrl;
-        const appUrl = validateApkAppUrl(rawAppUrl);
+        const branch = validateGitBranchName(typeof req.body?.branch === 'string' ? req.body.branch : 'main');
         const appName = typeof req.body?.appName === 'string' ? req.body.appName : 'MineHost';
 
-        const apkFiles = generateAndroidApkFiles({ appUrl, appName });
-        await github.commitGeneratedFiles(
+        // Bundle BOTH the complete MineHost web app source AND the self-contained Android Gradle project
+        // so GitHub Actions compiles the exact ditto React UI directly inside MineHost-App.apk and uploads it to Releases.
+        const workspaceFiles = collectWorkspaceAppFiles(process.cwd());
+        const apkFiles = generateAndroidApkFiles({ appName });
+
+        const mergedByPath = new Map<string, string>();
+        for (const f of workspaceFiles) {
+          mergedByPath.set(f.path, f.base64Content);
+        }
+        for (const f of apkFiles) {
+          mergedByPath.set(f.path, Buffer.from(f.content, 'utf8').toString('base64'));
+        }
+
+        const commitPayload = Array.from(mergedByPath.entries()).map(([filePath, base64Content]) => ({
+          path: filePath,
+          base64Content,
+        }));
+
+        await github.commitWorkspaceFilesAtomic(
           req.ghSession!.accessToken,
           owner,
           repo,
           branch,
-          apkFiles,
-          'chore(minehost): update Android APK project & build workflow',
+          commitPayload,
+          'feat(minehost): bundle standalone Android APK v3.0 project & GitHub Releases build workflow',
         );
 
         // Give GitHub a moment to register a newly committed workflow file before dispatch
@@ -582,7 +595,7 @@ export function registerMineHostRoutes(app: express.Express, github = new GitHub
               repo,
               APK_WORKFLOW_FILENAME,
               branch,
-              { app_url: appUrl },
+              {},
             );
             dispatchErr = null;
             break;
@@ -596,8 +609,8 @@ export function registerMineHostRoutes(app: express.Express, github = new GitHub
 
         res.json({
           ok: true,
-          appUrl,
-          message: `Android APK build started on ${owner}/${repo}. Ready to download in ~60–90 seconds.`,
+          uploadedFiles: commitPayload.length,
+          message: `Uploaded complete app + Android APK v3.0 builder (${commitPayload.length} files) to ${owner}/${repo} and started APK compilation. Ready in ~90–120 seconds.`,
         });
       } catch (err) {
         handleRouteError(res, err);
@@ -612,12 +625,17 @@ export function registerMineHostRoutes(app: express.Express, github = new GitHub
       try {
         const owner = String(req.params['owner'] || '');
         const repo = String(req.params['repo'] || '');
-        const runs = await github.listNamedWorkflowRuns(
-          req.ghSession!.accessToken,
-          owner,
-          repo,
-          APK_WORKFLOW_FILENAME,
-        );
+        const [runs, release] = await Promise.all([
+          github.listNamedWorkflowRuns(
+            req.ghSession!.accessToken,
+            owner,
+            repo,
+            APK_WORKFLOW_FILENAME,
+          ),
+          github
+            .getReleaseByTag(req.ghSession!.accessToken, owner, repo, APK_RELEASE_TAG)
+            .catch(() => null),
+        ]);
         const latestRun = runs[0] ?? null;
         let artifact: { id: number; name: string; sizeInBytes: number; createdAt: string } | null = null;
 
@@ -639,6 +657,9 @@ export function registerMineHostRoutes(app: express.Express, github = new GitHub
         res.json({
           latestRun,
           artifact,
+          releaseUrl: release?.htmlUrl ?? null,
+          releaseDownloadUrl: release?.apkDownloadUrl ?? null,
+          releaseSizeBytes: release?.apkSizeBytes ?? null,
         });
       } catch (err) {
         handleRouteError(res, err);

@@ -34,7 +34,7 @@ service cloud.firestore {
     function isBootstrappedOwner() {
       return isVerifiedUser()
         && request.auth.token.email is string
-        && request.auth.token.email in ['gargrinki2185@gmail.com', 'rohangarggg@gmail.com'];
+        && request.auth.token.email.lower() in ['gargrinki2185@gmail.com', 'rohangarggg@gmail.com'];
     }
 
     function isAdmin() {
@@ -167,7 +167,7 @@ service cloud.firestore {
     // --- Collection: /users/{userId} (PII Isolated) ---
     match /users/{userId} {
       allow get: if isVerifiedUser() && isValidId(userId) && (isOwnerUid(userId) || isAdmin());
-      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (isAdmin() || resource.data.uid == request.auth.uid);
 
       allow create: if isVerifiedUser()
         && isValidId(userId)
@@ -209,7 +209,7 @@ service cloud.firestore {
     // --- Collection: /admins/{userId} (Bootstrapped Owner Controlled) ---
     match /admins/{userId} {
       allow get: if isVerifiedUser() && isValidId(userId) && (isOwnerUid(userId) || isAdmin());
-      allow list: if isVerifiedUser() && resource.data.uid is string && isAdmin();
+      allow list: if isVerifiedUser() && isAdmin() && request.query.limit <= 100;
 
       allow create: if isVerifiedUser()
         && isValidId(userId)
@@ -233,7 +233,7 @@ service cloud.firestore {
     // --- Collection: /providerConnections/{connectionId} (Non-Secret Metadata Only) ---
     match /providerConnections/{connectionId} {
       allow get: if isVerifiedUser() && isValidId(connectionId) && isAdmin();
-      allow list: if isVerifiedUser() && resource.data.ownerId is string && isAdmin();
+      allow list: if isVerifiedUser() && isAdmin() && request.query.limit <= 100;
 
       allow create: if isVerifiedUser()
         && isValidId(connectionId)
@@ -260,7 +260,7 @@ service cloud.firestore {
     // --- Collection: /settings/{settingId} (Owner Control Plane Settings) ---
     match /settings/{settingId} {
       allow get: if isVerifiedUser() && isValidId(settingId) && isAdmin();
-      allow list: if isVerifiedUser() && resource.data.ownerId is string && isAdmin();
+      allow list: if isVerifiedUser() && isAdmin() && request.query.limit <= 100;
 
       allow create: if isVerifiedUser()
         && isValidId(settingId)
@@ -290,7 +290,7 @@ service cloud.firestore {
           isAdmin()
           || (request.auth.token.email is string && memberId == emailToMemberKey(request.auth.token.email))
         );
-      allow list: if isVerifiedUser() && resource.data.email is string && isAdmin();
+      allow list: if isVerifiedUser() && isAdmin() && request.query.limit <= 100;
 
       allow create: if isVerifiedUser()
         && isValidId(memberId)
@@ -298,7 +298,7 @@ service cloud.firestore {
         && incoming().id == memberId
         && incoming().id == emailToMemberKey(incoming().email)
         && incoming().addedByUid == request.auth.uid
-        && incoming().addedByEmail == request.auth.token.email
+        && incoming().addedByEmail.lower() == request.auth.token.email.lower()
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isAdmin();
@@ -323,7 +323,7 @@ service cloud.firestore {
       allow get: if isVerifiedUser()
         && isValidId(serverId)
         && (isAdmin() || isActiveInvitedMember());
-      allow list: if isVerifiedUser() && resource.data.ownerUid is string && isAdmin();
+      allow list: if isVerifiedUser() && isAdmin() && request.query.limit <= 100;
 
       allow create: if isVerifiedUser()
         && isValidId(serverId)
@@ -358,7 +358,8 @@ service cloud.firestore {
         && isValidId(requestId)
         && (isAdmin() || resource.data.requesterUid == request.auth.uid);
       allow list: if isVerifiedUser()
-        && (resource.data.requesterUid == request.auth.uid || isAdmin());
+        && request.query.limit <= 100
+        && (isAdmin() || resource.data.requesterUid == request.auth.uid);
 
       allow create: if isVerifiedUser()
         && isValidId(requestId)

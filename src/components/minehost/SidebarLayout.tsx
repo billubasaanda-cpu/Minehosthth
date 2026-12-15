@@ -276,9 +276,48 @@ export function SidebarLayout({
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 py-6 sm:px-6 lg:px-8">
+        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 pt-6 pb-24 sm:px-6 lg:px-8 lg:py-6">
           {children}
         </main>
+
+        {/* Mobile Bottom Tab Bar (Native PWA/APK thumb navigation) */}
+        <nav
+          aria-label="Mobile quick navigation"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-800/90 bg-[#0E131D]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="grid grid-cols-5 h-16">
+            {(
+              [
+                { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
+                { id: 'performance', label: 'Lag Fix', icon: Gauge },
+                { id: 'friends', label: 'Friends', icon: Users },
+                { id: 'config', label: 'Config', icon: Sliders },
+                { id: 'logs', label: 'Logs', icon: Terminal },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = activeSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleSelectNav(tab.id)}
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                    active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{tab.label}</span>
+                  {tab.id === 'friends' && pendingFriendPings > 0 && (
+                    <span className="absolute top-2 right-3 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
+                      {pendingFriendPings}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </div>
   );

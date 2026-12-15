@@ -16,6 +16,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { formatDuration } from '../../lib/minehostApi';
+import { AndroidApkBuilderCard } from './AndroidApkBuilderCard';
 import { PublishWebAppCard } from './PublishWebAppCard';
 import type {
   GitHubRepoSummary,
@@ -684,6 +685,15 @@ export function DashboardPage({
           )}
         </section>
       </div>
+
+      {/* Direct Android APK Builder on Dashboard */}
+      <AndroidApkBuilderCard
+        githubConnected={connected}
+        selectedRepo={selectedRepo}
+        defaultAppName={config.serverName}
+        onConnectGitHub={onConnectGitHub}
+        onNotify={onNotify}
+      />
 
       {/* Complete Web Application GitHub Publisher */}
       <PublishWebAppCard
